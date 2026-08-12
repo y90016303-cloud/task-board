@@ -1,6 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+
+const DEFAULT_FOCUS_MINUTES = 25;
+const MIN_FOCUS_MINUTES = 1;
+const MAX_FOCUS_MINUTES = 180;
+const FOCUS_STORAGE_KEY = "nebula-focus-minutes";
+const focusPresets = [15, 25, 45, 60];
+
+function normalizeFocusMinutes(value: number | string) {
+  return Math.min(MAX_FOCUS_MINUTES, Math.max(MIN_FOCUS_MINUTES, Math.round(Number(value) || MIN_FOCUS_MINUTES)));
+}
 
 const tasks = [
   { title: "整理 MedSAM 实验记录", tag: "Research", time: "09:30", done: true },
@@ -27,12 +37,16 @@ function Progress({ value }: { value: number }) {
 export default function Home() {
   const [checked, setChecked] = useState(tasks.map((t) => t.done));
   const [now, setNow] = useState(new Date());
-  const [seconds, setSeconds] = useState(25 * 60);
+  const [seconds, setSeconds] = useState(DEFAULT_FOCUS_MINUTES * 60);
+  const [focusMinutes, setFocusMinutes] = useState(DEFAULT_FOCUS_MINUTES);
+  const [focusDraft, setFocusDraft] = useState(String(DEFAULT_FOCUS_MINUTES));
+  const [focusSettingsOpen, setFocusSettingsOpen] = useState(false);
   const [running, setRunning] = useState(false);
   const [focusTab, setFocusTab] = useState<"all" | "mine">("mine");
   const [hubTab, setHubTab] = useState<"collect" | "learn" | "life">("collect");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [exportReady, setExportReady] = useState(false);
   const [inboxCount, setInboxCount] = useState(7);
   const [sources, setSources] = useState({ obsidian: true, hermes: true, github: true, mobile: false });
   const [petLine, setPetLine] = useState("先完成最小的一步，我们就已经在前进啦。");
@@ -45,7 +59,35 @@ export default function Home() {
   useEffect(() => {
     const saved = window.localStorage.getItem("nebula-sources");
     if (saved) setSources(JSON.parse(saved));
+    const savedMinutes = Number(window.localStorage.getItem(FOCUS_STORAGE_KEY));
+    if (Number.isFinite(savedMinutes) && savedMinutes >= MIN_FOCUS_MINUTES && savedMinutes <= MAX_FOCUS_MINUTES) {
+      setFocusMinutes(savedMinutes);
+      setFocusDraft(String(savedMinutes));
+      setSeconds(savedMinutes * 60);
+    }
+
+    const syncFocusMinutes = (event: StorageEvent) => {
+      if (event.key !== FOCUS_STORAGE_KEY || event.newValue === null) return;
+      const next = Number(event.newValue);
+      if (!Number.isFinite(next) || next < MIN_FOCUS_MINUTES || next > MAX_FOCUS_MINUTES) return;
+      setRunning(false);
+      setFocusMinutes(next);
+      setFocusDraft(String(next));
+      setSeconds(next * 60);
+    };
+    window.addEventListener("storage", syncFocusMinutes);
+    return () => window.removeEventListener("storage", syncFocusMinutes);
   }, []);
+
+  const applyFocusMinutes = (value: number | string) => {
+    const next = normalizeFocusMinutes(value);
+    setRunning(false);
+    setFocusMinutes(next);
+    setFocusDraft(String(next));
+    setSeconds(next * 60);
+    setFocusSettingsOpen(false);
+    window.localStorage.setItem(FOCUS_STORAGE_KEY, String(next));
+  };
 
   const toggleSource = (key: keyof typeof sources) => {
     setSources((current) => {
@@ -55,13 +97,50 @@ export default function Home() {
     });
   };
 
+  const launchDesktopPet = () => {
+    const desktop = (window as Window & { nebula?: { openPet?: () => Promise<unknown> } }).nebula;
+    if (!desktop?.openPet) {
+      setPetLine("桌宠需要在 Nebula Windows 桌面版中启动。");
+      return;
+    }
+    void desktop.openPet()
+      .then(() => setPetLine("Lumpa 已来到桌面：可以拖动、聊天和喂食。"))
+      .catch(() => setPetLine("桌宠启动失败，请稍后重试。"));
+  };
+
+  const exportToObsidian = () => {
+    const completed = checked.filter(Boolean).length;
+    const today = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()).replace(/\//g, "-");
+    const markdown = [
+      "---", `created: ${new Date().toISOString()}`, "tags:", "  - nebula-note", "  - inbox", "---", "",
+      "# Nebula 今日整理", "", `> 从 Nebula Note 网页版导出 · ${today}`, "", "## 今日任务",
+      ...tasks.map((task, index) => `- [${checked[index] ? "x" : " "}] ${task.title} #${task.tag.toLowerCase()} ⏰ ${task.time}`),
+      "", `完成进度：${completed}/${tasks.length}`, "", "## 研究线索",
+      ...papers.map((paper) => `- [${paper.title}](${paper.href}) — ${paper.meta}`),
+      "", "## 下一步", "- [ ] 优先验证小样本泛化假设", "",
+    ].join("\n");
+    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `Nebula Inbox ${today}.md`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setInboxCount(0);
+    setExportReady(true);
+    setPetLine("已生成 Obsidian 笔记：把下载的 Markdown 放入 Vault 即可。✦");
+  };
+
   const runSync = () => {
     setSyncing(true);
-    window.setTimeout(() => { setSyncing(false); setInboxCount(0); setPetLine("同步完成：7 条新输入已经整理到 Obsidian Inbox。✦"); }, 1100);
+    window.setTimeout(() => { setSyncing(false); exportToObsidian(); }, 450);
   };
 
   useEffect(() => {
-    if (!running || seconds <= 0) return;
+    if (seconds <= 0) { setRunning(false); return; }
+    if (!running) return;
     const id = setInterval(() => setSeconds((s) => s - 1), 1000);
     return () => clearInterval(id);
   }, [running, seconds]);
@@ -70,9 +149,20 @@ export default function Home() {
   const clock = now.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
   const mins = String(Math.floor(seconds / 60)).padStart(2, "0");
   const secs = String(seconds % 60).padStart(2, "0");
+  const focusProgress = Math.max(0, Math.min(100, seconds / (focusMinutes * 60) * 100));
+  const focusRingStyle = { "--focus-progress": `${focusProgress}%` } as CSSProperties;
 
   return (
     <main>
+      <style>{`
+        .pet-card>.pet{order:1}.pet-card>.pet-speech{order:2}.pet-card>.pet-desktop-actions{order:3}.pet-card>.recap{order:4}.pet-card>.recommend{order:5}
+        .pet-card{grid-template-columns:110px minmax(220px,1.35fr) auto minmax(150px,1fr) minmax(150px,1fr)!important}
+        .pet-desktop-actions{display:flex;min-width:112px;flex-direction:column;align-items:flex-start;gap:7px;padding-left:2px}
+        .pet-desktop-actions button{border:1px solid rgba(44,111,189,.22);border-radius:999px;background:linear-gradient(135deg,#347ad1,#5c9be7);box-shadow:0 8px 18px rgba(43,112,222,.18);color:#fff;padding:9px 11px;cursor:pointer;font-size:10px;font-weight:700;white-space:nowrap;transition:transform .18s ease,box-shadow .18s ease}
+        .pet-desktop-actions button:hover{box-shadow:0 12px 24px rgba(43,112,222,.28);transform:translateY(-2px)}.pet-desktop-actions button span{margin-left:5px;font-size:12px}.pet-desktop-actions small{color:#7890a8;font-size:8px;white-space:nowrap}
+        @media(max-width:1050px){.pet-card{grid-template-columns:90px minmax(170px,1fr) auto minmax(140px,1fr)!important}.pet-card>.recommend{display:none}.pet-desktop-actions{min-width:auto}.pet-desktop-actions button{padding:8px 9px}}
+        @media(max-width:760px){.pet-card{grid-template-columns:78px minmax(0,1fr) auto!important}.pet-card>.recap{display:none}.pet-desktop-actions{align-self:center}.pet-desktop-actions small{display:none}.pet-desktop-actions button{padding:8px;font-size:9px}}
+      `}</style>
       <div className="ambient a1" /><div className="ambient a2" />
       <nav>
         <a className="brand" href="#top"><span className="brandmark">N</span><span>nebula.note</span></a>
@@ -103,14 +193,20 @@ export default function Home() {
           <a className="softlink" href="obsidian://open">进入完整目录 <span>→</span></a>
         </article>
 
-        <article className="card pomodoro-card span-4">
-          <div className="cardhead"><div><span className="kicker">DEEP FOCUS</span><h2>专注时刻</h2></div><button className="dots" aria-label="更多">•••</button></div>
-          <div className="timer-ring"><div><strong>{mins}</strong><span>:</span><strong>{secs}</strong><small>{running ? "保持专注" : "准备开始"}</small></div></div>
-          <div className="timer-actions"><button onClick={() => setRunning(!running)}>{running ? "暂停" : "开始专注"}</button><button aria-label="重置计时器" onClick={() => { setRunning(false); setSeconds(25 * 60); }}>↻</button></div>
+        <article className={`card pomodoro-card span-4 ${focusSettingsOpen ? "is-configuring" : ""}`}>
+          <div className="cardhead"><div><span className="kicker">DEEP FOCUS</span><h2>专注时刻</h2></div><button type="button" className="focus-settings-trigger" aria-expanded={focusSettingsOpen} aria-controls="focus-settings" onClick={() => setFocusSettingsOpen((open) => !open)}><span>自定义时长</span><b>{focusMinutes} 分钟</b></button></div>
+          {focusSettingsOpen && <form id="focus-settings" className="focus-settings" role="dialog" aria-label="设置专注时长" onSubmit={(event) => { event.preventDefault(); applyFocusMinutes(focusDraft); }}>
+            <span>本轮时长</span>
+            <label><input type="text" inputMode="numeric" autoFocus value={focusDraft} onChange={(event) => setFocusDraft(event.target.value.replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, 3))} onBlur={() => setFocusDraft(String(normalizeFocusMinutes(focusDraft)))} /><em>分钟</em></label>
+            <div className="focus-presets">{focusPresets.map((value) => <button type="button" key={value} className={focusMinutes === value ? "active" : ""} onClick={() => applyFocusMinutes(value)}>{value}</button>)}</div>
+            <button type="submit" className="focus-apply">应用时长</button>
+          </form>}
+          <div className="timer-ring" style={focusRingStyle} aria-label={`本轮专注剩余 ${mins}:${secs}`}><div><div className="timer-value"><strong>{mins}</strong><span>:</span><strong>{secs}</strong></div><small>{running ? "保持专注" : "准备开始"}</small></div></div>
+          <div className="timer-actions"><button onClick={() => setRunning(!running)}>{running ? "暂停" : "开始专注"}</button><button aria-label={`重置为 ${focusMinutes} 分钟`} onClick={() => { setRunning(false); setSeconds(focusMinutes * 60); }}>↻</button></div>
         </article>
 
         <article className="card papers-card span-7" id="research">
-          <div className="cardhead"><div><span className="kicker">RESEARCH RADAR</span><h2>为你推荐的论文</h2><p>结合当前研究：医学图像分割 · 小样本 · 多模态</p></div><a href="https://arxiv.org" target="_blank">查看全部 ↗</a></div>
+          <div className="cardhead"><div><span className="kicker">RESEARCH RADAR</span><h2>为你推荐的论文</h2><p>结合当前研究：医学图像分割 · 小样本 · 多模态</p></div><a href="https://arxiv.org/search/" target="_blank" rel="noreferrer" aria-label="打开 arXiv 论文网页">打开 arXiv 网页 ↗</a></div>
           <div className="paperlist">{papers.map((p) => <a href={p.href} target="_blank" key={p.title}><span className="paper-no">0{papers.indexOf(p)+1}</span><span><em>{p.type}</em><b>{p.title}</b><small>{p.meta}</small></span><i>↗</i></a>)}</div>
         </article>
 
@@ -158,13 +254,15 @@ export default function Home() {
         </article>
 
         <article className="card pet-card span-12">
+          <div className="pet-desktop-actions"><button type="button" onClick={launchDesktopPet}>唤起 Lumpa 桌宠 <span>↗</span></button><small>悬浮、拖拽、互动</small></div>
           <div className="pet" onClick={() => setPetLine("叮！你的下一步：先打开实验笔记，写下一个假设。")} role="button" tabIndex={0} aria-label="和桌宠互动"><div className="ears"><i/><i/></div><div className="face"><i/><i/><span>ᴗ</span></div><div className="body">✦</div></div>
           <div className="pet-speech"><span>你的知识搭档 · LUMI</span><h2>“{petLine}”</h2><p>点击 Lumi 获取一条今日行动提示</p></div>
           <div className="recap"><span className="kicker">YESTERDAY</span><b>完成 5 项任务 · 专注 2h 15m</b><small>医学分割实验已跑完，记得补充失败样本分析。</small></div>
           <div className="recommend"><span className="kicker">TODAY’S NEXT MOVE</span><b>优先验证小样本泛化假设</b><a href="obsidian://open">开始今日笔记 →</a></div>
         </article>
       </section>
-      <button className="sync-dock" onClick={runSync} disabled={syncing}><span className={syncing ? "spin" : ""}>↻</span><b>{syncing ? "正在整理输入…" : "同步到 Obsidian"}</b>{inboxCount > 0 && <em>{inboxCount}</em>}</button>
+      <button className="sync-dock" onClick={runSync} disabled={syncing} aria-label="下载可导入 Obsidian 的 Markdown 笔记"><span className={syncing ? "spin" : ""}>↻</span><b>{syncing ? "正在生成笔记…" : "一键导入 Obsidian"}</b>{inboxCount > 0 && <em>{inboxCount}</em>}</button>
+      {exportReady && <div className="export-toast" role="status"><b>已下载 Obsidian 笔记</b><span>把 <code>Nebula Inbox … .md</code> 放进 Vault（或拖入 Obsidian）即可导入。</span><button onClick={() => setExportReady(false)} aria-label="关闭提示">×</button></div>}
       {settingsOpen && <div className="settings-shell" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && setSettingsOpen(false)}>
         <aside className="settings-panel" role="dialog" aria-modal="true" aria-label="连接中心">
           <div className="settings-head"><div><span className="kicker">SYSTEM / CONNECTIONS</span><h2>连接中心</h2><p>选择需要进入 Obsidian 工作流的数据源。</p></div><button onClick={() => setSettingsOpen(false)} aria-label="关闭">×</button></div>
