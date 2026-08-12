@@ -167,7 +167,7 @@ export default function Home() {
       <nav>
         <a className="brand" href="#top"><span className="brandmark">N</span><span>nebula.note</span></a>
         <div className="navlinks"><a href="#today">今日</a><a href="#research">研究</a><a href="#growth">成长</a></div>
-        <button className="connect" onClick={() => setSettingsOpen(true)}>连接中心 <span>↗</span></button>
+        <button className="connect" onClick={() => setSettingsOpen(true)}>Obsidian 导出 <span>↗</span></button>
       </nav>
 
       <header id="top">
