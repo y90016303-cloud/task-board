@@ -241,7 +241,7 @@ export default function Home() {
         </article>
 
         <article className="card nexus-card span-12">
-          <div className="nexus-title"><div><span className="kicker">OBSIDIAN + N / PERSONAL OS</span><h2>连接中枢</h2><p>网页、桌面软件与手机 App，通过 Hermes 自动抓取并沉淀回 Obsidian。</p></div><div className="orbit" aria-hidden="true"><span>OB</span><i>✦</i></div></div>
+          <div className="nexus-title"><div><span className="kicker">OBSIDIAN / MARKDOWN EXPORT</span><h2>你的 Obsidian Vault</h2><p>不登录、不连接第三方账号。浏览器本地生成标准 Markdown，再放入你的 Obsidian Vault。</p></div><div className="orbit" aria-hidden="true"><span>OB</span><i>✦</i></div></div>
           <div className="nexus-tabs"><button className={hubTab === "collect" ? "active" : ""} onClick={() => setHubTab("collect")}>研究采集</button><button className={hubTab === "learn" ? "active" : ""} onClick={() => setHubTab("learn")}>学习成长</button><button className={hubTab === "life" ? "active" : ""} onClick={() => setHubTab("life")}>生活输入</button></div>
           <div className="app-grid">{(hubTab === "collect" ? [
             ["GitHub", "代码与趋势", "WEB", "https://github.com/trending"], ["Hugging Face", "模型与论文", "WEB", "https://huggingface.co/"], ["arXiv", "研究雷达", "AUTO", "https://arxiv.org/"], ["Hermes", "定时抓取 / 摘要", "AGENT", "https://github.com/NousResearch/hermes-agent"]
