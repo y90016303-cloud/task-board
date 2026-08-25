@@ -2,6 +2,7 @@
 
 # dependencies
 /node_modules
+/.pnpm-store/
 /.pnp
 .pnp.*
 .yarn/*
@@ -40,3 +41,18 @@ next-env.d.ts
 /.wrangler/
 /outputs/
 /work/
+
+# Desktop releases and local runtime state
+/release/
+/private-web-runtime/
+/desktop/dist/
+/desktop-layer/
+*.bak
+
+# Local diagnostics, captures, and imported browsing samples
+/*.log
+/qa-*.png
+/qa-*.json
+/qa-*.workbench.json
+/site-deploy.tgz
+/toutiao-search-sample.html

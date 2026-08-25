@@ -1,98 +1,46 @@
-# vinext-starter
+# Nebula Note
 
-A clean full-stack starter running on
-[vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
-Drizzle support.
+> 一个安静、当地优先的个人知识工作台，把 Obsidian、今日任务、专注节奏与研究线索放回同一张桌面。
 
-## Prerequisites
+Nebula Note 是面向网页与 Windows 的个人工作台。它不试图制造另一条信息流，而是帮助你把分散的笔记、待办和输入整理成一条清晰路径：先连接自己的 Obsidian Vault，再从今天最重要的一件事开始。你可以在本机使用，也可以按需接入 Supabase，以邮箱、Magic Link 或 GitHub 登录安全同步个人偏好与数据；通过 Row Level Security，每个用户只能访问属于自己的内容。
 
-- Node.js `>=22.13.0`
+## 双端结构
 
-## Quick Start
+- **网页端**：基于 Vinext、React 与 TypeScript，负责可部署的浏览器体验。
+- **Windows 桌面端**：基于 Electron，提供本地窗口、桌面组件和与 Obsidian 工作流的集成。
+- **共用界面与配置**：两端复用核心样式与产品逻辑；敏感的运行时数据保留在设备本地。
+
+## 功能概览
+
+- 可组合的个人仪表盘与桌面小组件
+- Obsidian 笔记工作流与 Markdown 导出
+- 待办、日历、阅读和信息流视图
+- 市场行情与研究资料快捷入口
+- 可在连接中心开启或关闭 Windows 开机自启
+- 适合个人使用的本地优先体验
+
+## 本地开发
+
+需要 Node.js 22.13 或更高版本。
 
 ```bash
 npm install
 npm run dev
-npm run build
 ```
 
-This starter does not use `wrangler.jsonc`.
+常用命令：
 
-## Included Shape
-
-- edit site code under `app/`
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `db/schema.ts` starts intentionally empty
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
-
-## Workspace Auth Headers
-
-OpenAI workspace sites can read the current user's email from
-`oai-authenticated-user-email`.
-
-SIWC-authenticated workspace sites may also receive
-`oai-authenticated-user-full-name` when the user's SIWC profile has a non-empty
-`name` claim. The full-name value is percent-encoded UTF-8 and is accompanied by
-`oai-authenticated-user-full-name-encoding: percent-encoded-utf-8`.
-
-Treat the full name as optional and fall back to email when it is absent:
-
-```tsx
-import { headers } from "next/headers";
-
-export default async function Home() {
-  const requestHeaders = await headers();
-  const email = requestHeaders.get("oai-authenticated-user-email");
-  const encodedFullName = requestHeaders.get("oai-authenticated-user-full-name");
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get("oai-authenticated-user-full-name-encoding") ===
-      "percent-encoded-utf-8"
-      ? decodeURIComponent(encodedFullName)
-      : null;
-
-  const displayName = fullName ?? email;
-  // ...
-}
+```bash
+npm run build            # 构建网页端
+npm run desktop           # 启动桌面端
+npm run desktop:pack      # 打包 Windows 安装包
+npm run lint              # 代码检查
 ```
 
-## Optional Dispatch-Owned ChatGPT Sign-In
+## 隐私说明
 
-Import the ready-to-use helpers from `app/chatgpt-auth.ts` when the site needs
-optional or required ChatGPT sign-in:
+本仓库只保存可复现的源代码。安装包、构建产物、运行日志、截图、缓存、浏览记录样本、个人配置和环境变量均不纳入版本控制。请勿将账号凭据、访问令牌或个人数据提交到仓库。
 
-- Use `getChatGPTUser()` for optional signed-in UI.
-- Use `requireChatGPTUser(returnTo)` for server-rendered pages that should send
-  anonymous visitors through Sign in with ChatGPT.
-- Use `chatGPTSignInPath(returnTo)` and `chatGPTSignOutPath(returnTo)` for
-  browser links or actions.
-- Pass a same-origin relative `returnTo` path for the destination after sign-in
-  or sign-out. The helper validates and safely encodes it.
-- Mark protected pages with `export const dynamic = "force-dynamic"` because
-  they depend on per-request identity headers.
+## 仓库简介
 
-Dispatch owns `/signin-with-chatgpt`, `/signout-with-chatgpt`, `/callback`, the
-OAuth cookies, and identity header injection. Do not implement app routes for
-those reserved paths. Routes that do not import and call the helper remain
-anonymous-compatible.
-
-SIWC establishes identity only; it does not prove workspace membership. Use the
-Sites hosting platform's access policy controls for workspace-wide restrictions,
-or enforce explicit server-side membership or allowlist checks.
-
-Use SIWC for account pages, user-specific dashboards, saved records, and write
-actions tied to the current ChatGPT user. Leave public content anonymous.
-
-## Useful Commands
-
-- `npm run dev`: start local development
-- `npm run build`: verify the vinext build output
-- `npm test`: build the starter and verify its rendered loading skeleton
-- `npm run db:generate`: generate Drizzle migrations after schema changes
-
-## Learn More
-
-- [vinext Documentation](https://github.com/cloudflare/vinext)
-- [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+> Obsidian-first personal dashboard for the web and Windows — notes, tasks, calendar, reading, and widgets in one local-first workspace.

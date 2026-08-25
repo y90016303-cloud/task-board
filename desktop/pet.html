@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lumpa</title>
+    <link rel="stylesheet" href="./pet.css" />
+  </head>
+  <body>
+    <main id="petRoot" class="pet-root" aria-label="Lumpa 桌宠">
+      <div class="drag-zone" title="拖动这里移动桌宠">
+        <span class="drag-dots">•••</span>
+      </div>
+
+      <button id="toggleSettings" class="customize-button" type="button" title="自定义桌宠" aria-label="自定义桌宠">•••</button>
+
+      <p id="speechBubble" class="speech-bubble" role="status" aria-live="polite">点点我，开始今天的小一步。</p>
+
+      <section class="pet-stage" aria-label="Lumpa 形象">
+        <span class="pet-lawn" aria-hidden="true"></span>
+        <span class="pet-shadow" aria-hidden="true"></span>
+        <button id="petButton" class="pet-button" type="button" aria-label="与 Lumpa 对话">
+          <img id="petSprite" src="./pet-assets/lumpa-rabbit/talk_closed.png" alt="Lumpa 白兔桌宠" draggable="false" />
+        </button>
+        <span id="heartBurst" class="heart-burst" aria-hidden="true">♥</span>
+      </section>
+
+      <section id="settingsPanel" class="settings-panel" hidden aria-label="桌宠自定义设置">
+        <header class="settings-head"><span><b id="petName">Lumpa</b><small>桌宠自定义</small></span><button id="closePet" type="button" title="关闭桌宠" aria-label="关闭桌宠">×</button></header>
+        <div class="settings-actions">
+          <button id="talkButton" type="button">✦ 聊聊</button>
+          <button id="feedButton" type="button">◒ 喂食 <em id="fullness">72%</em></button>
+          <button id="toggleLock" type="button">⌖ 锁定</button>
+          <button id="toggleCompact" type="button">− 紧凑</button>
+        </div>
+        <label>大小 <output id="scaleValue">100%</output><input id="scaleInput" type="range" min="72" max="135" value="100" /></label>
+        <label>透明度 <output id="opacityValue">100%</output><input id="opacityInput" type="range" min="45" max="100" value="100" /></label>
+      </section>
+    </main>
+    <script src="./pet.js"></script>
+  </body>
+</html>

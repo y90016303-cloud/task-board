@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { supabaseAuth } from "./supabase-client";
 
 const DEFAULT_FOCUS_MINUTES = 25;
 const MIN_FOCUS_MINUTES = 1;
@@ -34,7 +35,39 @@ function Progress({ value }: { value: number }) {
   return <div className="track"><span style={{ width: `${value}%` }} /></div>;
 }
 
+function SetupFlow({ complete }: { complete: () => void }) {
+  const [screen, setScreen] = useState<"splash" | "tour" | "sign-in">("splash");
+  const [email, setEmail] = useState("");
+  const [message, setMessage] = useState("");
+  useEffect(() => { const id = window.setTimeout(() => setScreen("tour"), 900); return () => window.clearTimeout(id); }, []);
+  const requestLink = async () => {
+    try { await supabaseAuth.magicLink(email); setMessage("登录链接已发送，请在邮箱中继续。"); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "暂时无法发送登录链接。"); }
+  };
+  return <div className={`setup-flow setup-flow--${screen}`}>
+    {screen === "splash" ? <div className="setup-splash"><span>N</span><b>Nebula Note</b></div> : null}
+    {screen === "tour" ? <section className="setup-card" aria-label="开始使用 Nebula Note">
+      <button className="setup-skip" onClick={complete}>稍后设置</button>
+      <div className="setup-symbol">N</div>
+      <h1>把今天整理成一条<br/>清晰路径。</h1>
+      <p>先连接一个知识库，再从最重要的一件事开始。</p>
+      <div className="setup-steps"><div><i>01</i><span><b>连接 Obsidian</b><small>在你授权后，读取本地 Vault</small></span></div><div><i>02</i><span><b>开始今天的任务</b><small>任务、专注和研究线索回到一处</small></span></div></div>
+      <button className="setup-primary" onClick={() => setScreen("sign-in")}>开始使用 <span>→</span></button>
+    </section> : null}
+    {screen === "sign-in" ? <section className="setup-card setup-login" aria-label="登录 Nebula Note">
+      <button className="setup-back" onClick={() => setScreen("tour")}>← 返回</button><div className="setup-symbol">N</div>
+      <h1>保存你的工作台。</h1><p>登录后，偏好和数据会通过 Supabase 安全同步。</p>
+      <label>邮箱<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>
+      <button className="setup-primary" disabled={!email} onClick={requestLink}>发送 Magic Link <span>→</span></button>
+      <button className="setup-github" onClick={() => supabaseAuth.githubSignIn().catch((error) => setMessage(error.message))}>使用 GitHub 继续</button>
+      {message ? <small className="setup-message" role="status">{message}</small> : null}
+      <button className="setup-local" onClick={complete}>暂不登录，本机使用</button>
+    </section> : null}
+  </div>;
+}
+
 export default function Home() {
+  const [showSetup, setShowSetup] = useState(false);
   const [checked, setChecked] = useState(tasks.map((t) => t.done));
   const [now, setNow] = useState(new Date());
   const [seconds, setSeconds] = useState(DEFAULT_FOCUS_MINUTES * 60);
@@ -52,9 +85,12 @@ export default function Home() {
   const [petLine, setPetLine] = useState("先完成最小的一步，我们就已经在前进啦。");
 
   useEffect(() => {
+    setShowSetup(window.localStorage.getItem("nebula-setup-finished") !== "true");
     const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
   }, []);
+
+  const completeSetup = () => { window.localStorage.setItem("nebula-setup-finished", "true"); setShowSetup(false); };
 
   useEffect(() => {
     const saved = window.localStorage.getItem("nebula-sources");
@@ -154,6 +190,7 @@ export default function Home() {
 
   return (
     <main>
+      {showSetup ? <SetupFlow complete={completeSetup} /> : null}
       <style>{`
         .pet-card>.pet{order:1}.pet-card>.pet-speech{order:2}.pet-card>.pet-desktop-actions{order:3}.pet-card>.recap{order:4}.pet-card>.recommend{order:5}
         .pet-card{grid-template-columns:110px minmax(220px,1.35fr) auto minmax(150px,1fr) minmax(150px,1fr)!important}

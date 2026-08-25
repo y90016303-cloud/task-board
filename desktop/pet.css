@@ -1,0 +1,267 @@
+:root {
+  color-scheme: light;
+  font-family: Inter, "Microsoft YaHei", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+button,
+input { font: inherit; }
+
+.pet-root {
+  --pet-scale: 1;
+  --pet-opacity: 1;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.pet-root.locked { -webkit-app-region: no-drag; }
+
+.drag-zone {
+  position: absolute;
+  z-index: 5;
+  top: 8px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: rgba(79, 87, 112, .55);
+  font-size: 10px;
+  letter-spacing: .08em;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, .8);
+}
+
+.drag-dots { font-size: 13px; letter-spacing: 1px; transform: rotate(90deg); }
+.pet-name { max-width: 88px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.customize-button {
+  position: absolute;
+  z-index: 8;
+  top: 7px;
+  right: 11px;
+  display: grid;
+  width: 25px;
+  height: 23px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid rgba(129, 109, 102, .16);
+  border-radius: 8px;
+  color: #7d655b;
+  background: rgba(255, 253, 249, .76);
+  box-shadow: 0 5px 15px rgba(97, 67, 52, .09);
+  cursor: pointer;
+  font-size: 11px;
+  letter-spacing: -1px;
+  -webkit-app-region: no-drag;
+  opacity: .45;
+  transition: opacity .18s ease, transform .18s ease, background .18s ease;
+}
+
+.pet-root:hover .customize-button,
+.customize-button:focus-visible { opacity: 1; }
+.customize-button:hover { background: rgba(255, 255, 255, .98); transform: translateY(-1px); }
+
+.speech-bubble {
+  position: absolute;
+  z-index: 4;
+  top: 37px;
+  left: 50%;
+  width: min(230px, calc(100% - 34px));
+  margin: 0;
+  padding: 9px 12px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(206, 164, 142, .26);
+  border-radius: 15px 15px 15px 5px;
+  color: #71544b;
+  background: rgba(255, 252, 247, .91);
+  box-shadow: 0 11px 28px rgba(99, 67, 53, .14);
+  font-size: 11px;
+  line-height: 1.45;
+  text-align: center;
+  pointer-events: none;
+  transition: transform .18s ease, background .18s ease;
+}
+
+.speech-bubble::after {
+  position: absolute;
+  bottom: -6px;
+  left: 36px;
+  width: 10px;
+  height: 10px;
+  content: "";
+  border-right: 1px solid rgba(206, 164, 142, .26);
+  border-bottom: 1px solid rgba(206, 164, 142, .26);
+  background: rgba(255, 252, 247, .91);
+  transform: rotate(45deg);
+}
+
+.pet-root.speaking .speech-bubble {
+  background: rgba(255, 248, 241, .98);
+  transform: translateX(-50%) translateY(-2px);
+}
+
+.pet-stage {
+  position: absolute;
+  right: 0;
+  bottom: 6px;
+  left: 0;
+  height: 330px;
+  display: grid;
+  place-items: end center;
+}
+
+.pet-lawn {
+  position: absolute;
+  z-index: 0;
+  bottom: 2px;
+  width: 176px;
+  height: 52px;
+  border: 1px solid rgba(91, 159, 93, .34);
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse at 50% 38%, rgba(218, 247, 202, .72) 0 18%, rgba(152, 210, 132, .54) 49%, rgba(77, 161, 92, .34) 70%, rgba(60, 142, 86, 0) 74%),
+    repeating-linear-gradient(106deg, transparent 0 8px, rgba(70, 147, 77, .16) 9px 10px, transparent 11px 16px);
+  box-shadow: inset 0 3px 7px rgba(255, 255, 255, .56), inset 0 -7px 12px rgba(39, 121, 67, .17), 0 8px 18px rgba(42, 112, 65, .13);
+  opacity: .88;
+  transform: perspective(110px) rotateX(53deg);
+  transform-origin: center bottom;
+}
+
+.pet-lawn::before,
+.pet-lawn::after { position: absolute; content: ""; border-radius: inherit; pointer-events: none; }
+.pet-lawn::before { inset: 6px 15px; border-top: 1px solid rgba(244, 255, 237, .72); opacity: .7; }
+.pet-lawn::after { inset: 1px; border: 1px solid rgba(231, 255, 216, .38); }
+
+.pet-button {
+  position: relative;
+  z-index: 2;
+  width: 248px;
+  height: 310px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  -webkit-app-region: no-drag;
+}
+
+.pet-button.dragging { cursor: grabbing; }
+.pet-root.locked .pet-button { cursor: pointer; }
+
+.pet-button:focus-visible { outline: 2px solid rgba(126, 173, 226, .9); outline-offset: 3px; border-radius: 38%; }
+
+.pet-button img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: var(--pet-opacity);
+  transform: translateY(3px) scale(var(--pet-scale));
+  transform-origin: center bottom;
+  filter: drop-shadow(0 11px 11px rgba(118, 79, 58, .13));
+  animation: pet-breathe 3.3s ease-in-out infinite;
+  transition: opacity .2s ease, transform .2s ease;
+}
+
+.pet-root.speaking .pet-button img { animation: pet-talk .34s ease-in-out infinite alternate; }
+.pet-root.just-fed .pet-button img { animation: pet-hop .56s cubic-bezier(.18, .85, .28, 1.35); }
+
+.pet-shadow {
+  position: absolute;
+  z-index: 1;
+  bottom: 7px;
+  width: 148px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(108, 76, 62, .24), rgba(108, 76, 62, 0) 70%);
+  filter: blur(2px);
+  transition: transform .2s ease;
+}
+
+.pet-root.just-fed .pet-shadow { transform: scale(.8); }
+
+.heart-burst {
+  position: absolute;
+  z-index: 3;
+  right: 42px;
+  bottom: 135px;
+  color: #f58590;
+  font-size: 30px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.heart-burst.show { animation: heart-rise .9s ease-out forwards; }
+
+.settings-panel {
+  position: absolute;
+  z-index: 9;
+  top: 39px;
+  right: 13px;
+  width: 190px;
+  padding: 11px 12px;
+  border: 1px solid rgba(151, 122, 107, .17);
+  border-radius: 12px;
+  color: #72594e;
+  background: rgba(255, 253, 249, .96);
+  box-shadow: 0 13px 30px rgba(84, 58, 45, .17);
+  -webkit-app-region: no-drag;
+}
+
+.settings-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.settings-head>span { display: grid; gap: 2px; }.settings-head b { font-size: 11px; }.settings-head small { color: #a18476; font-size: 8px; }
+.settings-head button { width: 21px; height: 21px; border: 0; border-radius: 7px; color: #9d7160; background: #f7ebe4; cursor: pointer; }
+.settings-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 0 0 11px; }
+.settings-actions button { border: 1px solid rgba(151, 122, 107, .16); border-radius: 8px; padding: 6px; color: #7d5e51; background: rgba(255,255,255,.72); cursor: pointer; font-size: 9px; }
+.settings-actions button:hover { background: #fff; }.settings-actions em { color: #d48d6d; font-style: normal; }
+.settings-panel label { display: grid; grid-template-columns: 1fr auto; gap: 5px 8px; align-items: center; font-size: 10px; }
+.settings-panel label + label { margin-top: 10px; }
+.settings-panel output { color: #b07864; }
+.settings-panel input { grid-column: 1 / -1; width: 100%; accent-color: #d79b84; }
+
+.pet-root.compact .speech-bubble { top: 32px; width: min(188px, calc(100% - 22px)); padding: 7px 9px; font-size: 9px; }
+.pet-root.compact .drag-zone { left: 10px; top: 6px; font-size: 9px; }
+.pet-root.compact .customize-button { top: 5px; right: 7px; width: 22px; height: 20px; font-size: 9px; }
+.pet-root.compact .settings-panel { top: 31px; right: 7px; }
+.pet-root.compact .pet-stage { bottom: 5px; height: 254px; }
+.pet-root.compact .pet-button { width: 193px; height: 227px; }
+.pet-root.compact .pet-lawn { bottom: 1px; width: 138px; height: 39px; }
+.pet-root.compact .pet-shadow { bottom: 4px; width: 118px; height: 12px; }
+.pet-root.compact .pet-actions { bottom: 4px; gap: 4px; }
+.pet-root.compact .pet-actions button { min-width: 61px; padding: 5px 6px; font-size: 9px; }
+.pet-root.compact .heart-burst { right: 23px; bottom: 102px; font-size: 23px; }
+
+@keyframes pet-breathe {
+  from { transform: translateY(3px) scale(var(--pet-scale)); }
+  to { transform: translateY(-2px) scale(var(--pet-scale)); }
+}
+
+@keyframes pet-talk {
+  from { transform: translateY(1px) scale(var(--pet-scale)) rotate(-.4deg); }
+  to { transform: translateY(-4px) scale(var(--pet-scale)) rotate(.4deg); }
+}
+
+@keyframes pet-hop {
+  0%, 100% { transform: translateY(3px) scale(var(--pet-scale)); }
+  45% { transform: translateY(-18px) scale(var(--pet-scale)); }
+  70% { transform: translateY(0) scale(calc(var(--pet-scale) * 1.03), calc(var(--pet-scale) * .97)); }
+}
+
+@keyframes heart-rise {
+  0% { opacity: 0; transform: translateY(8px) scale(.6); }
+  18% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-45px) scale(1.2); }
+}
