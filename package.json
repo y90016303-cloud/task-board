@@ -9,7 +9,7 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "desktop:build": "node node_modules/.pnpm/esbuild@0.28.1/node_modules/esbuild/bin/esbuild desktop/local-entry.jsx --bundle --format=iife --platform=browser --target=chrome120 --outfile=desktop/dist/local-entry.js --loader:.tsx=tsx --loader:.jsx=jsx",
+    "desktop:build": "node desktop/build.cjs && node node_modules/.pnpm/esbuild@0.28.1/node_modules/esbuild/bin/esbuild desktop/local-entry.jsx --bundle --format=iife --platform=browser --target=chrome120 --outfile=desktop/dist/local-entry.js --loader:.tsx=tsx --loader:.jsx=jsx",
     "desktop": "npm run desktop:build && electron desktop/main.cjs",
     "desktop:pack": "npm run desktop:build && electron-builder --win nsis --config.artifactName=Nebula-Note-${version}-${arch}-Setup.${ext} && electron-builder --win portable --config.artifactName=Nebula-Note-${version}-${arch}-Portable.${ext}",
     "desktop:installer": "npm run desktop:build && electron-builder --win nsis --config.artifactName=Nebula-Note-${version}-${arch}-Setup.${ext}",
