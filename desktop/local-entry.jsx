@@ -1,6 +1,6 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import Home from "../app/page.tsx";
+import Home from "../src/app/page.tsx";
 
 if (new URLSearchParams(window.location.search).has("widget")) {
   document.documentElement.classList.add("nebula-widget-boot");

@@ -5,7 +5,7 @@ import test from "node:test";
 const developmentPreviewMeta =
   /<meta(?=[^>]*\bname=["']codex-preview["'])(?=[^>]*\bcontent=["']development["'])[^>]*>/i;
 const templateRoot = new URL("../", import.meta.url);
-const previewRoot = new URL("../app/_sites-preview/", import.meta.url);
+const previewRoot = new URL("../src/app/_sites-preview/", import.meta.url);
 
 async function render() {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
@@ -51,8 +51,8 @@ test("keeps the loading skeleton scoped and disposable", async () => {
   const [preview, css, page, layout, packageJson, files] = await Promise.all([
     readFile(new URL("SkeletonPreview.tsx", previewRoot), "utf8"),
     readFile(new URL("preview.css", previewRoot), "utf8"),
-    readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/layout.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/layout.tsx", import.meta.url), "utf8"),
     readFile(new URL("../package.json", import.meta.url), "utf8"),
     readdir(previewRoot),
   ]);
@@ -86,6 +86,6 @@ test("keeps the loading skeleton scoped and disposable", async () => {
   assert.doesNotMatch(css, /(^|\s)(html|body)\s*\{/m);
 
   await assert.rejects(
-    access(new URL("public/_sites-preview", templateRoot)),
+    access(new URL("src/public/_sites-preview", templateRoot)),
   );
 });

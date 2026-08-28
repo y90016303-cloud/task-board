@@ -429,7 +429,7 @@ async function startEmbedServer() {
   const token = await ensureEmbedIdentity();
   const indexHtml = await fs.readFile(localPage, "utf8");
   const routes = new Map([
-    ["/app/globals.css", path.join(__dirname, "..", "app", "globals.css")],
+    ["/app/globals.css", path.join(__dirname, "..", "src", "app", "globals.css")],
     ["/desktop/dist/local-entry.js", path.join(__dirname, "dist", "local-entry.js")],
     ["/desktop/web-shim.js", path.join(__dirname, "web-shim.js")],
     ["/desktop/page-bridge.js", bridgeScriptFile],

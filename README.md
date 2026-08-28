@@ -17,11 +17,14 @@ Nebula Note 是面向网页与 Windows 的个人工作台。它不试图制造�
 
 ## 目录说明
 
-- `app/`：网页端 React 页面、样式与认证逻辑。
+- `src/app/`：网页端 React 页面、样式与认证逻辑。
+- `src/data/db/`：应用数据库访问与 Schema。
+- `src/services/worker/`：Cloudflare Worker 服务入口。
 - `desktop/`：Electron 主进程、预加载脚本、桌面组件与渲染桥接。
-- `worker/`、`db/`、`drizzle/`、`supabase/`：云端 Worker 与数据层定义。
+- `infrastructure/`：Drizzle 迁移与 Supabase 配置。
+- `tooling/`：构建插件与构建辅助代码。
 - `tests/`：自动化测试；`docs/`：产品与开发文档；`examples/`：独立示例。
-- `public/`：网页静态资源；`build/`：构建插件与构建辅助代码。
+- `src/public/`：网页静态资源。
 - `artifacts/`：本地截图、日志、抓取样本、运行缓存和安装包；不纳入 Git。
 
 ## 功能概览
