@@ -101,6 +101,9 @@
       .market-card.nebula-market-terminal .market-terminal-brand i,.market-card.nebula-market-terminal .market-periods button.active{background:var(--blue)!important;box-shadow:0 0 14px rgba(var(--accent-rgb),.42)!important}
       .market-card.nebula-market-terminal .market-search input,.market-card.nebula-market-terminal .market-search-results,.market-card.nebula-market-terminal .market-watchlist button{background:color-mix(in srgb,var(--market-panel) 78%,white)!important;border-color:var(--market-line)!important;color:var(--market-text)!important}
       .market-card.nebula-market-terminal .market-terminal-refresh,.market-card.nebula-market-terminal .market-search button{background:var(--blue)!important;color:white!important}
+      .nebula-layout-library{color:var(--ink)!important;border-color:color-mix(in srgb,var(--blue) 46%,transparent)!important;background:color-mix(in srgb,var(--surface) 76%,transparent)!important}
+      .nebula-layout-library h3,.nebula-layout-library .nebula-layout-kicker{color:var(--blue)!important}.nebula-layout-library p{color:var(--muted)!important}.nebula-layout-current{border-color:color-mix(in srgb,var(--blue) 34%,transparent)!important;background:var(--surface)!important;color:var(--theme-deep)!important}
+      .nebula-layout-add{border-color:color-mix(in srgb,var(--blue) 38%,transparent)!important;background:var(--surface)!important;color:var(--theme-deep)!important}.nebula-layout-add:hover{background:var(--theme-soft)!important}
     `;
     if (settings.wallpaper) {
       const url = `file:///${String(settings.wallpaper).replace(/\\/g, "/")}`;
@@ -1230,6 +1233,7 @@
     const diyWrap = document.createElement("div");
     diyWrap.className = "nebula-diy-wrap";
     diyWrap.hidden = true;
+    diyWrap.style.setProperty("display", "none", "important");
     diyWrap.innerHTML = `<button type="button" class="nebula-diy-toggle" aria-expanded="false">DIY</button><div class="nebula-diy-menu" hidden><button type="button" data-diy-action="layout"><b>布局 DIY</b><small>拖动、缩放、添加或移除卡片</small></button><button type="button" data-diy-action="scene"><b>场景 DIY</b><small>切换整套工作台场景与陈列方式</small></button></div>`;
     // The controls are opened from “外观与皮肤”; keep the controller out of
     // the title bar so the board itself stays quiet.
@@ -1319,9 +1323,10 @@
       const hiddenCards = workspaceCards().filter((card) => card.hidden);
       const buttons = hiddenCards.map((card) => `<button type="button" class="nebula-layout-add" data-restore-component="${cardLayoutId(card)}">＋ 添加 ${componentName(card)}</button>`).join("");
       library.innerHTML = `
-        <div class="nebula-layout-library-head"><div><span class="nebula-layout-kicker">DIY LAYOUT</span><h3>自由调整布局</h3><p>所有卡片均可拖动排序、缩放、移除和恢复。要换整套陈列方式，请从 DIY 中打开“场景 DIY”。</p></div><span class="nebula-layout-current">${dashboardDesigns[activeDesign()].title}</span></div>
+        <div class="nebula-layout-library-head"><div><span class="nebula-layout-kicker">DIY LAYOUT</span><h3>自由调整布局</h3><p>所有卡片均可拖动排序、缩放、移除和恢复。要换整套陈列方式，请从 DIY 中打开“场景 DIY”。</p></div><span style="display:flex;align-items:center;gap:8px"><button type="button" class="nebula-layout-add" data-finish-diy>完成 DIY</button><span class="nebula-layout-current">${dashboardDesigns[activeDesign()].title}</span></span></div>
         <div><span class="nebula-layout-kicker">组件回收区</span><p>已移除的组件可在这里一键添加回工作台。</p><div class="nebula-layout-items">${buttons || "<span style=\"color:#7d90a6;font-size:10px\">当前所有组件均已在工作台</span>"}</div></div>`;
       library.addEventListener("click", async (event) => {
+        if (event.target.closest("[data-finish-diy]")) { await toggleLayoutEditing(); return; }
         const restore = event.target.closest("[data-restore-component]");
         if (!restore) return;
         const card = dashboard.querySelector(`.${restore.dataset.restoreComponent}`);

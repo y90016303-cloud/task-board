@@ -50,6 +50,7 @@ next-env.d.ts
 *.bak
 
 # Local diagnostics, captures, and imported browsing samples
+/artifacts/
 /*.log
 /qa-*.png
 /qa-*.json
