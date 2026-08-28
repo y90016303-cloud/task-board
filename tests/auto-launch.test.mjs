@@ -43,6 +43,7 @@ test("auto launch toggle writes and then reads the Windows login item", () => {
   assert.equal(app.calls[0][0], "set");
   assert.equal(app.calls[0][1].openAtLogin, true);
   assert.equal(app.calls[0][1].enabled, true);
+  assert.equal(app.calls[0][1].openAsHidden, true);
   assert.equal(app.calls[1][0], "get");
 });
 

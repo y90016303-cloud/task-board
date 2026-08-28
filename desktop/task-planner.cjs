@@ -88,7 +88,9 @@ function buildTodayTaskPlan({ obsidianTasks = [], codexTasks = [], source = "obs
     .slice(0, normalizedCount)
     .map(({ candidate, priorityKey, dueDate }, index) => ({
       id: `${candidate.origin}:${candidate.origin === "obsidian" ? candidate.file || index : candidate.id || index}:${String(candidate.title).slice(0, 80)}`,
-      originId: candidate.origin === "obsidian" ? "" : String(candidate.id || ""),
+      // Preserve the scan id for both sources.  For Obsidian it identifies
+      // the exact Markdown checkbox (file plus byte offset) to update.
+      originId: String(candidate.id || ""),
       origin: candidate.origin,
       title: String(candidate.title).replace(/\s+/g, " ").trim(),
       file: candidate.origin === "obsidian" ? String(candidate.file || "") : "",

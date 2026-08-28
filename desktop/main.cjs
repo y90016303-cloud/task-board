@@ -40,7 +40,7 @@ const widgetDefaults = {
   pulse: { width: 520, height: 430, title: "开源热点" },
   briefing: { width: 440, height: 430, title: "今日资讯" },
   market: { width: 440, height: 430, title: "市场关注" },
-  progress: { width: 440, height: 430, title: "成长进度" },
+  progress: { width: 440, height: 500, title: "微信读书书柜" },
   podcast: { width: 460, height: 430, title: "小宇宙" },
 };
 const widgetModules = {
@@ -764,6 +764,22 @@ async function scanVault(vaultPath) {
   return { files: files.length, tasks: tasks.slice(0, 30), recent: recent.slice(0, 12), stats: { total: tasks.length, done, open: tasks.length - done }, activity, folders };
 }
 
+async function setVaultTaskDone(vaultPath, taskId, done) {
+  if (!vaultPath || !taskId) throw new Error("缺少待办或 Vault 信息");
+  const separator = String(taskId).lastIndexOf(":");
+  if (separator < 1) throw new Error("无效的待办标识");
+  const file = String(taskId).slice(0, separator);
+  const offset = Number(String(taskId).slice(separator + 1));
+  if (!Number.isInteger(offset) || !inside(vaultPath, file) || path.extname(file).toLowerCase() !== ".md") throw new Error("无效的待办位置");
+  const content = await fs.readFile(file, "utf8");
+  const lineEnd = content.indexOf("\n", offset);
+  const line = content.slice(offset, lineEnd === -1 ? content.length : lineEnd);
+  if (!/^\s*- \[[ xX]\]\s+/.test(line)) throw new Error("原始待办已变化，请重新扫描");
+  const nextLine = line.replace(/^(\s*- \[)[ xX](\])/, `$1${done ? "x" : " "}$2`);
+  await fs.writeFile(file, `${content.slice(0, offset)}${nextLine}${content.slice(offset + line.length)}`, "utf8");
+  return { file: path.relative(vaultPath, file), done: Boolean(done) };
+}
+
 async function scanCodexTasks(codexPath) {
   if (!codexPath) return { tasks: [], updatedAt: 0 };
   const indexFile = path.join(codexPath, "session_index.jsonl");
@@ -1184,7 +1200,16 @@ function openMiniWeb(url) {
   // A login transition is recorded locally before the sign-in window opens.
   // No card treats the presence of this window as a successful data sync.
   commitConnectorRecord(serviceId, { state: "logging-in", lastAttemptAt: Date.now(), lastError: "" }).catch(() => {});
-  const partition = `persist:nebula-${hostname.replace(/[^a-z0-9.-]/g, "-")}`;
+  // Keep every Toutiao subdomain in one persistent browser session.  Search,
+  // article and homepage hosts otherwise receive separate cookie jars and
+  // make the user sign in again after each jump.
+  const sessionHost = hostname.endsWith("toutiao.com") ? "toutiao.com" : hostname;
+  const partition = `persist:nebula-${sessionHost.replace(/[^a-z0-9.-]/g, "-")}`;
+  const connectorSession = session.fromPartition(partition);
+  // Warm the target connection before Chromium begins navigation.  This makes
+  // repeat article jumps noticeably snappier without changing page content or
+  // bypassing a site's normal login/cookie flow.
+  try { connectorSession.preconnect({ url, numSockets: 4 }); } catch {}
   const existing = miniWindows.get(partition);
   if (existing && !existing.isDestroyed()) { existing.show(); existing.focus(); existing.loadURL(url); return true; }
   const miniWindow = new BrowserWindow({ width: 980, height: 720, parent: mainWindow, modal: false, title: `Nebula · ${hostname}`, autoHideMenuBar: true, backgroundColor: "#e9f5ff", webPreferences: { partition, contextIsolation: true, sandbox: true } });
@@ -1262,7 +1287,6 @@ function openMiniWeb(url) {
       }, delay));
     });
   };
-  const connectorSession = session.fromPartition(partition);
   const notifyCookieChanged = () => {
     commitConnectorRecord(serviceId, { state: "authorized", authorizedAt: Date.now(), lastError: "" }).catch(() => {});
     notifyConnectorChanged(); schedulePageCollection();
@@ -1646,6 +1670,7 @@ app.whenReady().then(async () => {
     return wallpaper;
   });
   ipcMain.handle("vault:scan", async (_, vaultPath) => scanVault(vaultPath));
+  ipcMain.handle("vault:task:set-done", (_, { vaultPath, taskId, done }) => setVaultTaskDone(vaultPath, taskId, done));
   ipcMain.handle("codex:scan", async (_, codexPath) => scanCodexTasks(codexPath));
   ipcMain.handle("tasks:generate", (_, options) => generateTodayTasks(options || {}));
   ipcMain.handle("review:list", async () => {
@@ -1760,7 +1785,32 @@ app.whenReady().then(async () => {
     await fs.mkdir(folder, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const file = path.join(folder, `${stamp}.md`);
-    const body = [`---`, `source: nebula-desktop`, `created: ${new Date().toISOString()}`, `---`, "", "# 手动同步", "", ...items.map((item) => `- [ ] ${String(item.title).replace(/[\r\n]+/g, " ")}  \n  来源：${item.source || "桌面组件"}`), ""].join("\n");
+    const syncedAt = new Date().toISOString();
+    const markdown = (value) => String(value || "").replace(/[\r\n]+/g, " ").replace(/([\\`*_{}\[\]<>])/g, "\\$1").trim();
+    const body = [
+      "---", "source: nebula-desktop", `created: ${syncedAt}`, "tags:", "  - nebula-sync", "  - review", "---", "", "# 已审核同步", "",
+      ...items.flatMap((item, index) => {
+        const title = markdown(item.title) || `未命名条目 ${index + 1}`;
+        const source = markdown(item.source) || "桌面组件";
+        const summary = markdown(item.summary || item.meta);
+        const url = String(item.url || "").trim();
+        const link = /^https?:\/\//i.test(url) ? url.replace(/[<>\s]/g, "") : "";
+        return [
+          `## ${index + 1}. ${title}`,
+          `- 来源：${source}`,
+          `- 同步时间：${syncedAt}`,
+          link ? `- 原文链接：${link}` : "- 原文链接：未提供",
+          "",
+          "### 摘要",
+          summary || "该条目尚未提供可用摘要；可通过原文链接继续阅读。",
+          "",
+          "### 后续动作",
+          "- [ ] 阅读原文并补充自己的笔记",
+          "- [ ] 判断是否归档到项目或资源库",
+          "",
+        ];
+      }),
+    ].join("\n");
     await fs.writeFile(file, body, { encoding: "utf8", flag: "wx" });
     return { file: path.relative(vaultPath, file), count: items.length };
   });
@@ -1776,6 +1826,9 @@ app.whenReady().then(async () => {
   ipcMain.on("window:close", () => mainWindow.close());
   const settings = await readSettings();
   watchVault(settings.vaultPath);
+  // Keep a single background quote loop alive even when the market card is
+  // currently hidden or has been moved into a desktop widget.
+  startMarketQuoteTimer();
   createWindow();
   if (process.env.NEBULA_CAPTURE_PET) createPetWindow().catch(console.error);
   if (process.env.NEBULA_CAPTURE_WIDGET) createWidgetWindow(process.env.NEBULA_CAPTURE_WIDGET).catch(console.error);

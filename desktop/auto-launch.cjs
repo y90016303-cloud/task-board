@@ -36,6 +36,8 @@ function setAutoLaunchState(electronApp, enabled, platform = process.platform) {
     ...loginItemIdentity(electronApp),
     openAtLogin: Boolean(enabled),
     enabled: Boolean(enabled),
+    // Restore after Windows sign-in without stealing focus.
+    openAsHidden: Boolean(enabled),
   });
   return getAutoLaunchState(electronApp, platform);
 }

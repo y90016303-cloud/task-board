@@ -197,8 +197,10 @@
     if (!taskList || !completion) return;
     const items = Array.isArray(plan?.items) ? plan.items : [];
     const vaultTasks = state.vault?.tasks || [];
-    const isDone = (item) => item.origin === "obsidian" && vaultTasks.some((task) =>
-      ((item.originId && task.id === item.originId) || (task.file === item.file && task.title === item.title)) && task.done);
+    const locallyCompleted = new Set(state.settings?.completedTaskIds || []);
+    const isDone = (item) => item.origin === "obsidian"
+      ? vaultTasks.some((task) => ((item.originId && task.id === item.originId) || (task.file === item.file && task.title === item.title)) && task.done)
+      : locallyCompleted.has(`${item.origin}:${item.originId || item.title}`);
     const doneCount = items.filter(isDone).length;
     if (!items.length) {
       taskList.innerHTML = `<div class="nebula-task-empty">${escapeHtml(plan?.message || "没有可用于生成今日计划的任务")}</div>`;
@@ -207,7 +209,7 @@
         const done = isDone(item);
         const sourceLabel = item.origin === "codex" ? "Codex" : "Obsidian";
         const due = item.dueDate ? ` · ${escapeHtml(item.dueDate.slice(5))}` : "";
-        return `<button class="task nebula-planned-task ${done ? "is-done" : ""}" data-task-origin="${escapeHtml(item.origin)}" data-note-file="${escapeHtml(item.file || "")}">
+        return `<button class="task nebula-planned-task ${done ? "is-done" : ""}" data-task-origin="${escapeHtml(item.origin)}" data-task-id="${escapeHtml(item.originId || "")}" data-task-title="${escapeHtml(item.title)}" data-note-file="${escapeHtml(item.file || "")}">
           <span class="check">${done ? "✓" : ""}</span>
           <span class="taskcopy"><b>${escapeHtml(item.title)}</b><small>${sourceLabel}${due}</small></span>
           <time class="task-priority task-priority-${escapeHtml(item.priority || "routine")}">${escapeHtml(item.priorityLabel || "常规")}</time>
@@ -218,6 +220,36 @@
     const generated = plan?.generatedAt ? new Date(plan.generatedAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false }) : "--:--";
     completion.innerHTML = `<span>${doneCount} / ${items.length} 已完成 · ${generated} 生成</span><div class="track"><span style="width:${value}%"></span></div>`;
     if (status) status.textContent = plan?.message || `已生成 ${items.length} 条今日任务`;
+  }
+
+  async function toggleVaultTask(button) {
+    if (!state.settings?.vaultPath) { toast("请先连接 Obsidian Vault"); return; }
+    const taskId = button.dataset.taskId;
+    if (!taskId) { toast("这条任务无法定位到原始 Markdown"); return; }
+    const done = !button.classList.contains("is-done");
+    button.disabled = true;
+    try {
+      await window.nebula.setVaultTaskDone({ vaultPath: state.settings.vaultPath, taskId, done });
+      renderVault(await window.nebula.scanVault(state.settings.vaultPath));
+      if (state.todayPlan) renderTodayTaskPlan(state.todayPlan);
+      toast(done ? "已完成，并写回 Obsidian" : "已取消完成，并写回 Obsidian");
+    } catch (error) { toast(`更新待办失败：${error.message || error}`); }
+    finally { button.disabled = false; }
+  }
+
+  async function toggleCodexTask(button) {
+    const id = `codex:${button.dataset.taskId || button.dataset.taskTitle || ""}`;
+    if (id === "codex:") { toast("这条任务无法定位"); return; }
+    const completed = new Set(state.settings?.completedTaskIds || []);
+    const done = !completed.has(id);
+    if (done) completed.add(id); else completed.delete(id);
+    button.disabled = true;
+    try {
+      state.settings = await window.nebula.setSettings({ completedTaskIds: [...completed] });
+      if (state.todayPlan) renderTodayTaskPlan(state.todayPlan);
+      toast(done ? "已标记完成" : "已取消完成");
+    } catch (error) { toast(`更新任务失败：${error.message || error}`); }
+    finally { button.disabled = false; }
   }
 
   function renderVault(data) {
@@ -307,8 +339,13 @@
       });
     }
     let record = await window.nebula.getResearchRadar();
-    const stale = !record?.lastSuccessAt || record?.data?.profile?.version !== 3 || Date.now() - record.lastSuccessAt > 15 * 60 * 1000;
-    const briefingStale = !state.settings?.briefingUpdatedAt || Date.now() - state.settings.briefingUpdatedAt > 15 * 60 * 1000;
+    // Do not silently crawl the web every time the dashboard opens.  The
+    // persisted snapshot is refreshed only when its configured cadence is due
+    // (or when the user presses the update button).
+    const radarCadence = Math.max(5, Number(state.settings?.refreshSchedule?.papers) || 1440) * 60000;
+    const briefingCadence = Math.max(5, Number(state.settings?.refreshSchedule?.news) || 180) * 60000;
+    const stale = !record?.lastSuccessAt || record?.data?.profile?.version !== 3 || Date.now() - record.lastSuccessAt > radarCadence;
+    const briefingStale = !state.settings?.briefingUpdatedAt || Date.now() - state.settings.briefingUpdatedAt > briefingCadence;
     const authorised = state.settings?.researchSearchAuthorized !== false && Boolean(state.settings?.vaultPath || state.settings?.codexPath);
     if (force || (authorised && (stale || briefingStale))) {
       refresh.disabled = true; refresh.textContent = "正在更新…";
@@ -688,6 +725,11 @@
       sourceSelect.addEventListener("change", () => generate(true));
       countInput.addEventListener("change", () => generate(true));
       generateButton.addEventListener("click", () => generate(true));
+      taskCard.addEventListener("click", (event) => {
+        const button = event.target.closest(".nebula-planned-task");
+        if (button?.dataset.taskOrigin === "obsidian") void toggleVaultTask(button);
+        else if (button?.dataset.taskOrigin === "codex") void toggleCodexTask(button);
+      });
       await generate(false);
     }
     const taskHead = document.querySelector(".tasks-card .cardhead");
@@ -1146,9 +1188,7 @@
       span: Number(card.dataset.nebulaSpan || 0) || undefined,
       height: Number.parseInt(card.style.minHeight, 10) || undefined,
     })).filter((item) => item.id);
-    // The finance and learning anchors must always come back with a board,
-    // even if an older saved layout had hidden them.
-    const dashboardHidden = cards.filter((card) => card.hidden && !fixedBoardCardIds.has(cardLayoutId(card))).map(cardLayoutId).filter(Boolean);
+    const dashboardHidden = cards.filter((card) => card.hidden).map(cardLayoutId).filter(Boolean);
     state.settings = await window.nebula.setSettings({ dashboardLayout, dashboardHidden });
   }
 
@@ -1157,7 +1197,8 @@
     const dashboard = document.querySelector(".dashboard");
     const nav = document.querySelector("nav");
     const connect = nav?.querySelector(".connect");
-    if (!dashboard || !nav || !connect || nav.querySelector(".nebula-diy-wrap")) return;
+    if (!dashboard || !nav || !connect || dashboard.dataset.nebulaDiyInstalled) return;
+    dashboard.dataset.nebulaDiyInstalled = "true";
     nav.querySelector(".navlinks")?.remove();
     const saved = Array.isArray(state.settings?.dashboardLayout) ? [...state.settings.dashboardLayout] : [];
     saved.sort((a, b) => a.order - b.order).forEach((item) => {
@@ -1169,15 +1210,15 @@
     });
     const workspaceCards = () => [...dashboard.querySelectorAll(":scope > .card")]
       .filter((card) => !card.classList.contains("nebula-layout-library"));
-    const isFixedCard = (card) => fixedBoardCardIds.has(cardLayoutId(card));
+    const isFixedCard = () => false;
     const activeDesign = () => dashboardDesigns[state.settings?.dashboardDesign] ? state.settings.dashboardDesign : "balanced";
-    const enforceFixedSections = () => workspaceCards().forEach((card) => {
-      if (!isFixedCard(card)) return;
-      card.hidden = false;
-      card.dataset.nebulaFixed = "true";
-    });
+    const enforceFixedSections = () => {};
     const hiddenIds = new Set(Array.isArray(state.settings?.dashboardHidden) ? state.settings.dashboardHidden : []);
-    workspaceCards().forEach((card) => { card.hidden = !isFixedCard(card) && hiddenIds.has(cardLayoutId(card)); });
+    workspaceCards().forEach((card) => {
+      const hidden = hiddenIds.has(cardLayoutId(card));
+      card.hidden = hidden;
+      card.style.setProperty("display", hidden ? "none" : "", hidden ? "important" : "");
+    });
     enforceFixedSections();
     const style = document.createElement("style");
     style.textContent = `.nebula-diy-wrap{position:relative;display:inline-flex;margin-right:8px}.nebula-diy-toggle{border:1px solid rgba(43,112,222,.24);background:rgba(255,255,255,.58);border-radius:999px;padding:10px 18px;cursor:pointer;color:#315d89;font-size:10px}.nebula-diy-toggle[aria-expanded=true]{background:var(--theme-deep);color:white}.nebula-diy-menu{position:absolute;z-index:90;right:0;top:calc(100% + 8px);width:176px;padding:6px;border:1px solid rgba(43,112,222,.2);border-radius:14px;background:rgba(247,251,255,.96);backdrop-filter:blur(20px);box-shadow:0 16px 38px rgba(35,72,112,.2)}.nebula-diy-menu[hidden]{display:none}.nebula-diy-menu button{width:100%;display:block;border:0;border-radius:10px;background:transparent;padding:10px 11px;color:#244b73;text-align:left;cursor:pointer;font-size:10px}.nebula-diy-menu button:hover{background:rgba(128,194,242,.18)}.nebula-diy-menu b{display:block;font-size:10px}.nebula-diy-menu small{display:block;margin-top:3px;color:#7288a1;font-size:8px;line-height:1.4}.nebula-diy-menu button.active{background:color-mix(in srgb,var(--blue) 13%,white);color:var(--theme-deep)}.dashboard.nebula-editing>.card{outline:1px dashed rgba(var(--accent-rgb),.55);outline-offset:3px;cursor:grab;transition:none!important}.dashboard.nebula-editing>.card[data-nebula-fixed=true]{outline-style:solid}.nebula-resize-handle{display:none;position:absolute!important;z-index:20!important;right:4px!important;bottom:4px!important;width:20px;height:20px;border-radius:8px 2px 8px 2px;background:var(--blue);cursor:nwse-resize;box-shadow:0 5px 14px rgba(var(--accent-rgb),.28)}.dashboard.nebula-editing .nebula-resize-handle{display:block}.dashboard.nebula-editing:before{content:'正在编辑当前工作台 · 拖动卡片排序，拖右下角连续改变宽高';grid-column:1/-1;padding:10px 14px;border:1px dashed rgba(var(--accent-rgb),.36);border-radius:12px;color:#547596;font-size:10px;text-align:center}`;
@@ -1188,11 +1229,17 @@
       @media(max-width:760px){.finance-overview-grid{grid-template-columns:1fr 1fr}.finance-overview-grid section{min-height:105px}.nebula-board-template-shell{padding:10px}.nebula-board-template-panel{max-height:calc(100vh - 20px);padding:19px}.nebula-board-template-grid{grid-template-columns:1fr}.nebula-board-template-head h2{font-size:25px}}`;
     const diyWrap = document.createElement("div");
     diyWrap.className = "nebula-diy-wrap";
+    diyWrap.hidden = true;
     diyWrap.innerHTML = `<button type="button" class="nebula-diy-toggle" aria-expanded="false">DIY</button><div class="nebula-diy-menu" hidden><button type="button" data-diy-action="layout"><b>布局 DIY</b><small>拖动、缩放、添加或移除卡片</small></button><button type="button" data-diy-action="scene"><b>场景 DIY</b><small>切换整套工作台场景与陈列方式</small></button></div>`;
-    connect.before(diyWrap);
+    // The controls are opened from “外观与皮肤”; keep the controller out of
+    // the title bar so the board itself stays quiet.
+    document.body.append(diyWrap);
     const toggle = diyWrap.querySelector(".nebula-diy-toggle");
     const diyMenu = diyWrap.querySelector(".nebula-diy-menu");
     const layoutAction = diyMenu.querySelector('[data-diy-action="layout"]');
+    window.__nebulaOpenDiy = (action = "layout") => action === "scene"
+      ? renderBoardTemplates()
+      : toggleLayoutEditing();
     function componentName(card) {
       return card.querySelector("h2")?.textContent?.trim() || card.querySelector("h3")?.textContent?.trim() || cardLayoutId(card) || "组件";
     }
@@ -1220,7 +1267,9 @@
           card.style.gridColumn = `span ${size.span}`;
           card.style.minHeight = `${size.height}px`;
         }
-        card.hidden = hidden.has(id) && !isFixedCard(card);
+        const isHidden = hidden.has(id);
+        card.hidden = isHidden;
+        card.style.setProperty("display", isHidden ? "none" : "", isHidden ? "important" : "");
       });
       enforceFixedSections();
       state.settings = await window.nebula.setSettings({
@@ -1270,14 +1319,15 @@
       const hiddenCards = workspaceCards().filter((card) => card.hidden);
       const buttons = hiddenCards.map((card) => `<button type="button" class="nebula-layout-add" data-restore-component="${cardLayoutId(card)}">＋ 添加 ${componentName(card)}</button>`).join("");
       library.innerHTML = `
-        <div class="nebula-layout-library-head"><div><span class="nebula-layout-kicker">DIY LAYOUT</span><h3>自由调整布局</h3><p>拖动卡片更改位置，拖右下角改变大小；财经和学习板块始终保留。要换整套陈列方式，请从 DIY 中打开“场景 DIY”。</p></div><span class="nebula-layout-current">${dashboardDesigns[activeDesign()].title}</span></div>
-        <div><span class="nebula-layout-kicker">组件回收区</span><p>非固定组件可移除，并在这里一键添加回工作台。</p><div class="nebula-layout-items">${buttons || "<span style=\"color:#7d90a6;font-size:10px\">当前所有可选组件均已在工作台</span>"}</div></div>`;
+        <div class="nebula-layout-library-head"><div><span class="nebula-layout-kicker">DIY LAYOUT</span><h3>自由调整布局</h3><p>所有卡片均可拖动排序、缩放、移除和恢复。要换整套陈列方式，请从 DIY 中打开“场景 DIY”。</p></div><span class="nebula-layout-current">${dashboardDesigns[activeDesign()].title}</span></div>
+        <div><span class="nebula-layout-kicker">组件回收区</span><p>已移除的组件可在这里一键添加回工作台。</p><div class="nebula-layout-items">${buttons || "<span style=\"color:#7d90a6;font-size:10px\">当前所有组件均已在工作台</span>"}</div></div>`;
       library.addEventListener("click", async (event) => {
         const restore = event.target.closest("[data-restore-component]");
         if (!restore) return;
         const card = dashboard.querySelector(`.${restore.dataset.restoreComponent}`);
         if (!card) return;
         card.hidden = false;
+        card.style.removeProperty("display");
         dashboard.insertBefore(card, library);
         await saveDashboardLayout();
         renderLayoutLibrary();
@@ -1314,18 +1364,17 @@
       const remove = document.createElement("button");
       remove.className = "nebula-remove-card";
       remove.type = "button";
-      const fixed = isFixedCard(card);
-      remove.title = fixed ? "固定板块始终显示" : "从工作台移除";
-      remove.setAttribute("aria-label", fixed ? `${componentName(card)}为固定板块，始终显示` : `移除 ${componentName(card)}`);
-      remove.textContent = fixed ? "⌖" : "×";
-      if (fixed) {
-        remove.classList.add("is-fixed");
-        remove.disabled = true;
-      }
+      const fixed = false;
+      remove.title = "从工作台移除";
+      remove.setAttribute("aria-label", `移除 ${componentName(card)}`);
+      remove.textContent = "×";
       remove.addEventListener("click", async (event) => {
         event.preventDefault(); event.stopPropagation();
-        if (fixed) { toast("财经和学习板块会始终保留在工作台"); return; }
         card.hidden = true;
+        // Several cards define display:grid in the base stylesheet, which
+        // wins over the browser's [hidden] rule.  Use an explicit priority so
+        // the remove button always takes effect immediately.
+        card.style.setProperty("display", "none", "important");
         await saveDashboardLayout();
         renderLayoutLibrary();
       });
@@ -1368,7 +1417,7 @@
     if (widgetId || document.querySelector("#nebula-desktop-pin-style")) return;
     const style = document.createElement("style");
     style.id = "nebula-desktop-pin-style";
-    style.textContent = `.nebula-card-pin{position:absolute;z-index:32;right:10px;top:10px;width:31px;height:28px;border:1px solid rgba(43,112,222,.16);border-radius:9px;background:rgba(255,255,255,.78);backdrop-filter:blur(14px);color:#315d89;cursor:pointer;opacity:0;transition:opacity .18s,transform .18s}.card:hover>.nebula-card-pin,.nebula-card-pin:focus,.nebula-card-pin[aria-expanded=true]{opacity:1}.nebula-card-pin:hover{transform:translateY(-1px);background:white}.nebula-pin-menu{position:absolute;z-index:31;right:10px;top:43px;width:174px;padding:6px;border:1px solid rgba(43,112,222,.17);border-radius:13px;background:rgba(245,250,255,.94);backdrop-filter:blur(20px);box-shadow:0 14px 32px rgba(39,76,116,.18)}.nebula-pin-menu[hidden]{display:none}.nebula-pin-menu button{width:100%;border:0;border-radius:9px;padding:10px 11px;background:transparent;color:#17375e;text-align:left;cursor:pointer;font-size:10px}.nebula-pin-menu button:hover{background:rgba(128,194,242,.18)}.nebula-pin-menu small{display:block;color:#7890a8;margin-top:2px;font-size:8px}`;
+    style.textContent = `.nebula-card-pin{position:absolute;z-index:32;right:10px;top:10px;width:31px;height:28px;border:1px solid rgba(43,112,222,.24);border-radius:9px;background:rgba(255,255,255,.9);backdrop-filter:blur(14px);color:#315d89;cursor:pointer;opacity:.82;transition:opacity .18s,transform .18s}.card:hover>.nebula-card-pin,.nebula-card-pin:focus,.nebula-card-pin[aria-expanded=true]{opacity:1}.nebula-card-pin:hover{transform:translateY(-1px);background:white}.nebula-pin-menu{position:absolute;z-index:31;right:10px;top:43px;width:174px;padding:6px;border:1px solid rgba(43,112,222,.17);border-radius:13px;background:rgba(245,250,255,.94);backdrop-filter:blur(20px);box-shadow:0 14px 32px rgba(39,76,116,.18)}.nebula-pin-menu[hidden]{display:none}.nebula-pin-menu button{width:100%;border:0;border-radius:9px;padding:10px 11px;background:transparent;color:#17375e;text-align:left;cursor:pointer;font-size:10px}.nebula-pin-menu button:hover{background:rgba(128,194,242,.18)}.nebula-pin-menu small{display:block;color:#7890a8;margin-top:2px;font-size:8px}`;
     document.head.appendChild(style);
     const selectors = {
       capture: ".capture-card", calendar: ".calendar-card", tasks: ".tasks-card", vault: ".vault-card", focus: ".pomodoro-card",
@@ -1446,7 +1495,7 @@
         <div class="route-preview nebula-refresh-settings"><span>内容刷新频率</span><small style="display:block;margin:5px 0 8px;color:#6f8298">可按分钟、小时或天设置；范围为 5 分钟至 7 天。保存后后台会在到期时自动抓取。</small>${refreshRows.map((row) => `<div data-refresh-row="${row.kind}" style="display:grid;grid-template-columns:1fr auto;gap:7px;align-items:center;border-top:1px solid rgba(30,75,119,.12);padding:9px 0"><span><b style="display:block;font-size:10px">${row.title}</b><small style="display:block;margin-top:3px;font-size:8px;color:#6f8298">${row.description}</small><small data-refresh-status="${row.kind}" style="display:block;margin-top:3px;font-size:8px;color:var(--blue)"></small></span><label style="display:flex;align-items:center;gap:4px"><input data-refresh-value="${row.kind}" type="number" min="1" max="10080" value="${row.value}" style="width:46px;padding:6px;border:1px solid var(--line);border-radius:7px"><select data-refresh-unit="${row.kind}" style="padding:6px;border:1px solid var(--line);border-radius:7px;background:white"><option value="minute" ${row.unit === "minute" ? "selected" : ""}>分钟</option><option value="hour" ${row.unit === "hour" ? "selected" : ""}>小时</option><option value="day" ${row.unit === "day" ? "selected" : ""}>天</option></select></label></div>`).join("")}<button class="primary-action" data-action="save-refresh" style="margin-top:8px"><span>保存刷新频率</span><span>→</span></button></div>
         <div class="route-preview"><span>写入规则</span><code>外部内容 → 审核收件箱<br/>人工勾选 → 00 Inbox/Nebula Sync<br/>未勾选内容 → 不写入 Obsidian</code></div>
         <div class="route-preview"><span>桌面组件 · 自由窗口</span><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:9px">
-          ${[["capture","灵感"],["calendar","日历"],["tasks","任务"],["vault","目录"],["focus","番茄钟"],["research","论文"],["pulse","开源"],["briefing","资讯"],["market","行情"],["progress","进度"],["podcast","播客"]].map(([id,label]) => `<button data-widget="${id}" style="border:1px solid rgba(30,75,119,.16);background:rgba(255,255,255,.7);border-radius:9px;padding:8px;cursor:pointer;font-size:9px">${label}</button>`).join("")}
+          ${[["capture","灵感"],["calendar","日历"],["tasks","任务"],["vault","目录"],["focus","番茄钟"],["research","论文"],["pulse","开源"],["briefing","资讯"],["market","行情"],["progress","微信读书"],["podcast","播客"]].map(([id,label]) => `<button data-widget="${id}" style="border:1px solid rgba(30,75,119,.16);background:rgba(255,255,255,.7);border-radius:9px;padding:8px;cursor:pointer;font-size:9px">${label}</button>`).join("")}
         </div><button data-action="widgets-all" style="width:100%;margin-top:8px;border:0;background:#e4f2ff;color:#234b70;border-radius:9px;padding:9px;cursor:pointer;font-size:9px">全部放到桌面</button></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px"><button class="primary-action" data-action="sources"><span>资讯来源</span><span>→</span></button><button class="primary-action" data-action="appearance"><span>外观与皮肤</span><span>→</span></button></div>
         <button class="primary-action" data-action="review"><span>打开审核收件箱</span><span>→</span></button>
@@ -1598,11 +1647,19 @@
     shell.innerHTML = `<aside class="settings-panel" role="dialog" aria-modal="true"><div class="settings-head"><div><span class="kicker">APPEARANCE / SKINS</span><h2>外观与皮肤</h2><p>主题会统一改变文字、按钮、图表、深色块、卡片与渐变。</p></div><button data-action="close">×</button></div><div class="route-preview"><span>主题商城 · 一键试用</span><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${themes.map(theme => `<button data-theme-preset="${theme.color}" style="border:1px solid var(--line);border-radius:12px;padding:12px;background:linear-gradient(135deg,${theme.color},color-mix(in srgb,${theme.color} 18%,white));color:white;text-align:left;cursor:pointer"><b>${theme.name}</b><small style="display:block;margin-top:5px">${theme.color}</small></button>`).join("")}</div></div><div class="route-preview"><span>自定义主题色</span><input id="nebula-theme" type="color" value="${escapeHtml(state.settings?.theme || "#2b70de")}" style="width:100%;height:46px;border:0;background:transparent"></div><div class="route-preview"><span>卡片透明度</span><input id="nebula-opacity" type="range" min="0.35" max="1" step="0.01" value="${Number(state.settings?.opacity ?? .72)}" style="width:100%"></div><div class="source-setting" style="grid-template-columns:38px 1fr auto 38px"><span class="source-icon">IMG</span><span><b>背景图片</b><small>${state.settings?.wallpaper ? escapeHtml(shortPath(state.settings.wallpaper)) : "未选择"}</small></span><button data-action="wallpaper" style="border:0;background:transparent;cursor:pointer;color:var(--blue)">选择</button><button data-action="wallpaper-clear" aria-label="清除背景" title="清除背景" style="width:34px;height:28px;border:1px solid var(--line);border-radius:999px;background:${state.settings?.wallpaper ? "var(--blue)" : "#b8cadd"};color:white;cursor:pointer">${state.settings?.wallpaper ? "✓" : "—"}</button></div><button class="primary-action" data-action="save-appearance"><span>应用到当前模板</span><span>→</span></button><p class="settings-note">后续主题皮肤包会进入这里；皮肤只改变视觉，不接触数据连接和 Obsidian。</p></aside>`;
     document.body.appendChild(shell);
     addDialogNavigation(shell);
+    const diyPanel = document.createElement("div");
+    diyPanel.className = "route-preview";
+    diyPanel.innerHTML = `<span>DIY 工作台</span><small style="display:block;margin:5px 0 9px;color:#6f8298">在这里调整卡片布局，或一键切换整套工作场景。</small><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button data-action="diy-layout" style="border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.72);padding:10px;color:#234b70;cursor:pointer;font-size:10px">布局 DIY</button><button data-action="diy-scene" style="border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.72);padding:10px;color:#234b70;cursor:pointer;font-size:10px">场景 DIY</button></div>`;
+    shell.querySelector(".settings-head")?.insertAdjacentElement("afterend", diyPanel);
     shell.addEventListener("input", () => applyAppearance({ ...state.settings, theme: shell.querySelector("#nebula-theme")?.value, opacity: shell.querySelector("#nebula-opacity")?.value }));
     shell.addEventListener("click", async (event) => {
       const button = event.target.closest("button");
       if (!button) { if (event.target === shell) closeModal(); return; }
       if (button.dataset.action === "close") { applyAppearance(state.settings); closeModal(); }
+      if (button.dataset.action === "diy-layout" || button.dataset.action === "diy-scene") {
+        closeModal();
+        window.__nebulaOpenDiy?.(button.dataset.action === "diy-scene" ? "scene" : "layout");
+      }
       if (button.dataset.action === "wallpaper") {
         const wallpaper = await window.nebula.chooseWallpaper();
         if (wallpaper) {
@@ -1682,6 +1739,13 @@
     const root = document.querySelector("#root");
     document.body.classList.add("nebula-widget-mode", `nebula-widget-${widgetId}`);
     root?.classList.add("nebula-widget-root");
+    // CSS-only hiding was vulnerable to later card-specific styles (notably
+    // the pet lawn), so enforce the exact chosen card before styling it.
+    root?.querySelectorAll(".dashboard > .card").forEach((item) => {
+      const selected = item === card;
+      item.hidden = !selected;
+      item.style.setProperty("display", selected ? "block" : "none", "important");
+    });
     const style = document.createElement("style");
     style.textContent = `
       html,body,#root{width:100%;height:100%;overflow:hidden;background:transparent!important}
@@ -1779,7 +1843,6 @@
     applyAppearance(state.settings);
     // Navigation controls should be available immediately; content connectors
     // may still be loading in the background for several seconds.
-    installFreeLayout();
     state.review = await window.nebula.listReviewItems();
     if (state.settings.vaultPath) {
       try { renderVault(await window.nebula.scanVault(state.settings.vaultPath)); }
@@ -1797,6 +1860,10 @@
     installPetLawn();
     installQuickCapture();
     await installCalendarAndHabits();
+    // Add the layout controls only after every optional card exists; otherwise
+    // late-added cards (calendar, capture, reading and English) cannot be
+    // removed or reordered.
+    installFreeLayout();
     await installRealMarket();
     installDesktopPinMenus();
     await applyWidgetMode();
@@ -1806,6 +1873,11 @@
       if (label) label.textContent = "审核并同步到 Obsidian";
       const badge = sync.querySelector("em");
       if (badge) badge.textContent = String(state.review.length);
+      sync.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        renderReview();
+      }, true);
     }
   })();
 

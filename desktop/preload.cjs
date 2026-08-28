@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld("nebula", {
   chooseCodexFolder: () => ipcRenderer.invoke("codex:choose"),
   chooseWallpaper: () => ipcRenderer.invoke("wallpaper:choose"),
   scanVault: (vaultPath) => ipcRenderer.invoke("vault:scan", vaultPath),
+  setVaultTaskDone: (payload) => ipcRenderer.invoke("vault:task:set-done", payload),
   scanCodexTasks: (codexPath) => ipcRenderer.invoke("codex:scan", codexPath),
   generateTodayTasks: (options) => ipcRenderer.invoke("tasks:generate", options),
   listReviewItems: () => ipcRenderer.invoke("review:list"),
