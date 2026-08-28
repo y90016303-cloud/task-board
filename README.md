@@ -22,7 +22,7 @@ Nebula Note 是面向网页与 Windows 的个人工作台。它不试图制造�
 - `worker/`、`db/`、`drizzle/`、`supabase/`：云端 Worker 与数据层定义。
 - `tests/`：自动化测试；`docs/`：产品与开发文档；`examples/`：独立示例。
 - `public/`：网页静态资源；`build/`：构建插件与构建辅助代码。
-- `artifacts/`：本地截图、日志、抓取样本和临时部署包；不纳入 Git。
+- `artifacts/`：本地截图、日志、抓取样本、运行缓存和安装包；不纳入 Git。
 
 ## 功能概览
 

@@ -54,7 +54,7 @@
     "productName": "Nebula Note",
     "artifactName": "Nebula-Note-${version}-${arch}.${ext}",
     "directories": {
-      "output": "release"
+      "output": "artifacts/release"
     },
     "files": [
       "desktop/**/*",
